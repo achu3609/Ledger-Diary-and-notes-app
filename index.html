@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Ledger — Notes &amp; Diary</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#14151A" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1A1A1A;
+    --paper:#EFEDE6;
+    --paper-line:#D9D6C8;
+    --charcoal:#14151A;
+    --charcoal-2:#1D1F26;
+    --red:#C1272D;
+    --red-dark:#8C1519;
+    --brass:#B08D57;
+    --gray:#8A8D98;
+    --cream-ui:#F4F2ED;
+    --font-ui:'Manrope',system-ui,sans-serif;
+    --font-mono:'IBM Plex Mono',monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--charcoal);font-family:var(--font-ui);color:var(--ink);}
+  button{font-family:inherit;border:none;background:none;color:inherit;cursor:pointer;}
+  input,textarea{font-family:inherit;}
+
+  #app{position:fixed;inset:0;display:flex;}
+
+  /* ---------- Sidebar (shelf) ---------- */
+  #sidebar{
+    width:0; overflow:hidden; background:linear-gradient(180deg,var(--charcoal-2),var(--charcoal));
+    display:flex; flex-direction:column; transition:width .22s ease; flex-shrink:0;
+    border-right:1px solid #000; position:relative; z-index:20;
+  }
+  #sidebar.open{width:250px;}
+  .sb-header{padding:18px 16px 10px; display:flex; align-items:center; justify-content:space-between;}
+  .sb-title{font-family:var(--font-mono); color:var(--cream-ui); font-size:13px; letter-spacing:.12em; text-transform:uppercase; opacity:.6;}
+  .sb-add{color:var(--cream-ui); width:28px;height:28px;border-radius:8px;background:#ffffff14; font-size:18px; display:flex;align-items:center;justify-content:center;}
+  .sb-add:active{background:#ffffff26;}
+  .shelf{flex:1; overflow-y:auto; padding:4px 12px 12px; display:flex; flex-direction:column; gap:7px;}
+
+  .spine{
+    display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:9px;
+    background:#ffffff08; cursor:pointer; position:relative; border-left:5px solid transparent;
+  }
+  .spine.active{background:#ffffff17;}
+  .spine .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+  .spine .meta{flex:1; min-width:0;}
+  .spine .name{color:var(--cream-ui); font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .spine .count{color:var(--gray); font-size:11px; font-family:var(--font-mono);}
+  .spine.diary{border-left-color:var(--red); background:linear-gradient(90deg,#C1272D22,#ffffff08);}
+  .spine .kebab{color:var(--gray); opacity:.7; padding:4px;}
+
+  .sb-footer{padding:12px 16px 18px; border-top:1px solid #ffffff10;}
+  .sb-btn{width:100%; text-align:left; color:var(--cream-ui); font-size:13px; padding:9px 10px; border-radius:8px; background:#ffffff08; display:flex; align-items:center; gap:8px;}
+  .sb-btn:active{background:#ffffff16;}
+
+  /* ---------- Backdrop for mobile drawer ---------- */
+  #backdrop{position:fixed; inset:0; background:#00000060; opacity:0; pointer-events:none; transition:opacity .2s; z-index:15;}
+  #backdrop.show{opacity:1; pointer-events:auto;}
+
+  /* ---------- Main ---------- */
+  #main{flex:1; display:flex; flex-direction:column; min-width:0; position:relative;}
+
+  #topbar{
+    display:flex; align-items:center; gap:10px; padding:10px 12px;
+    background:var(--charcoal); color:var(--cream-ui); flex-shrink:0;
+    padding-top:calc(10px + env(safe-area-inset-top));
+  }
+  .icon-btn{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+  .icon-btn:active{background:#ffffff18;}
+  .icon-btn svg{width:20px;height:20px;}
+  #docTitle{flex:1; min-width:0;}
+  #docTitle .name{font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #docTitle .sub{font-family:var(--font-mono); font-size:11px; color:var(--gray); margin-top:1px;}
+
+  #pageStrip{
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    background:var(--charcoal-2); color:var(--cream-ui); padding:7px 12px; flex-shrink:0;
+    font-family:var(--font-mono); font-size:12px;
+  }
+  #pageStrip .pg-btn{padding:4px 8px; border-radius:6px; opacity:.85;}
+  #pageStrip .pg-btn:active{background:#ffffff18;}
+
+  #canvasWrap{
+    flex:1; position:relative; overflow:hidden; background:var(--paper);
+    background-image: linear-gradient(180deg, #00000006, transparent 40px);
+  }
+  #pageCanvas{position:absolute; inset:0; touch-action:none; display:block;}
+
+  /* corner curl */
+  #canvasWrap::after{
+    content:''; position:absolute; right:0; top:0; bottom:0; width:14px;
+    background:linear-gradient(90deg, transparent, #00000012);
+    pointer-events:none;
+  }
+
+  /* ---------- Toolbar ---------- */
+  #toolbar{
+    position:absolute; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    display:flex; align-items:center; gap:4px; background:var(--charcoal); border-radius:18px;
+    padding:7px; box-shadow:0 8px 24px #00000055; z-index:5; max-width:calc(100vw - 24px);
+  }
+  .tool{width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:var(--cream-ui); flex-shrink:0;}
+  .tool svg{width:20px;height:20px;}
+  .tool.active{background:var(--red);}
+  .tool:active{background:#ffffff18;}
+  .tool.active:active{background:var(--red);}
+  #toolbar .sep{width:1px;height:24px;background:#ffffff20;margin:0 3px;flex-shrink:0;}
+
+  .swatch{width:22px;height:22px;border-radius:50%;border:2px solid #ffffff30; flex-shrink:0;}
+  .swatch.active{border-color:#fff; transform:scale(1.12);}
+
+  #widthWrap{display:flex; align-items:center; padding:0 6px;}
+  #widthSlider{width:70px;}
+
+  /* ---------- Panels (color/width popover) ---------- */
+  #popover{
+    position:absolute; bottom:calc(72px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+    background:var(--charcoal); border-radius:16px; padding:14px; display:none; gap:12px; flex-direction:column;
+    box-shadow:0 8px 24px #00000055; z-index:6; width:min(300px, calc(100vw - 24px));
+  }
+  #popover.show{display:flex;}
+  #popover .row{display:flex; align-items:center; gap:10px; flex-wrap:wrap;}
+  #popover label{color:var(--gray); font-family:var(--font-mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; width:100%;}
+
+  /* ---------- Diary view ---------- */
+  #diaryView{position:relative; flex:1; min-height:0; background:var(--paper); display:none; flex-direction:column;}
+  #diaryView.show{display:flex;}
+  #diaryDateBar{display:flex; align-items:center; justify-content:space-between; padding:14px 16px 6px;}
+  #diaryDateBar .date{font-family:var(--font-mono); font-size:13px; color:var(--red-dark); letter-spacing:.06em; text-transform:uppercase;}
+  #diaryDateBar .weekday{font-size:20px; font-weight:800; color:var(--ink);}
+  #diaryBody{flex:1; overflow-y:auto; padding:0 20px 140px;}
+  #diaryText{
+    width:100%; min-height:140px; border:none; background:transparent; resize:none; outline:none;
+    font-size:16.5px; line-height:1.7; color:var(--ink);
+    background-image: repeating-linear-gradient(180deg, transparent, transparent 32px, var(--paper-line) 33px);
+  }
+  #diarySketchToggle{margin:14px 0 6px; font-family:var(--font-mono); font-size:12px; color:var(--red-dark); display:flex; align-items:center; gap:6px;}
+  #diarySketchWrap{position:relative; height:0; overflow:hidden; border-radius:12px; border:1px dashed var(--paper-line); transition:height .2s;}
+  #diarySketchWrap.open{height:280px;}
+  #diaryCanvas{position:absolute; inset:0; touch-action:none;}
+
+  /* ---------- Empty state ---------- */
+  #emptyState{position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:var(--gray); text-align:center; padding:40px;}
+  #emptyState.show{display:flex;}
+  #emptyState .big{font-size:15px; color:var(--ink); font-weight:700;}
+  #emptyState .small{font-size:13px; max-width:240px;}
+  #emptyState button{background:var(--charcoal); color:var(--cream-ui); padding:11px 20px; border-radius:12px; font-size:13.5px; font-weight:600;}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed; top:calc(14px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%) translateY(-140%);
+    background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; font-size:13px; z-index:50;
+    transition:transform .25s ease; box-shadow:0 6px 18px #00000040; max-width:calc(100vw - 32px); text-align:center;
+  }
+  #toast.show{transform:translateX(-50%) translateY(0);}
+
+  /* ---------- Modal ---------- */
+  #modalBackdrop{position:fixed; inset:0; background:#00000070; display:none; align-items:center; justify-content:center; z-index:40; padding:20px;}
+  #modalBackdrop.show{display:flex;}
+  #modal{background:var(--cream-ui); border-radius:16px; padding:20px; width:100%; max-width:340px;}
+  #modal h3{margin:0 0 4px; font-size:16px;}
+  #modal p{margin:0 0 14px; font-size:13px; color:#555;}
+  #modal input[type=text]{width:100%; padding:10px 12px; border-radius:10px; border:1px solid #ddd; font-size:14px; margin-bottom:14px;}
+  .swatchRow{display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;}
+  #modal .actions{display:flex; gap:8px; justify-content:flex-end;}
+  #modal .actions button{padding:9px 16px; border-radius:10px; font-size:13.5px; font-weight:600;}
+  #modal .cancel{background:#00000010; color:#333;}
+  #modal .confirm{background:var(--ink); color:#fff;}
+  #modal .danger{background:var(--red); color:#fff;}
+
+  ::-webkit-scrollbar{width:0;height:0;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="backdrop"></div>
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div class="sb-header">
+      <span class="sb-title">Shelf</span>
+      <button class="sb-add" id="btnNewNotebook">+</button>
+    </div>
+    <div class="shelf" id="shelfList"></div>
+    <div class="sb-footer">
+      <button class="sb-btn" id="btnBackupSidebar">⇪ Backup all to Drive</button>
+      <button class="sb-btn" id="btnRestoreSidebar" style="margin-top:8px;">⇩ Restore from backup file</button>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <div id="topbar">
+      <button class="icon-btn" id="btnMenu" aria-label="Menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+      </button>
+      <div id="docTitle">
+        <div class="name" id="docName">—</div>
+        <div class="sub" id="docSub"></div>
+      </div>
+      <button class="icon-btn" id="btnUndo" aria-label="Undo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7l-3 3"/></svg>
+      </button>
+      <button class="icon-btn" id="btnRedo" aria-label="Redo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M21 13a9 9 0 1 1-3-7l3 3"/></svg>
+      </button>
+      <button class="icon-btn" id="btnMore" aria-label="More">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
+      </button>
+    </div>
+
+    <div id="pageStrip">
+      <button class="pg-btn" id="btnPrevPage">‹ prev</button>
+      <span id="pageIndicator">01 / 01</span>
+      <button class="pg-btn" id="btnNextPage">next ›</button>
+      <span style="opacity:.3">|</span>
+      <button class="pg-btn" id="btnAddPage">+ page</button>
+    </div>
+
+    <div id="canvasWrap">
+      <canvas id="pageCanvas"></canvas>
+      <div id="emptyState">
+        <div class="big">No notebook open</div>
+        <div class="small">Create a notebook from the shelf, or open today's diary entry.</div>
+        <button id="emptyOpenDiary">Open today's diary</button>
+      </div>
+    </div>
+
+    <!-- DIARY -->
+    <div id="diaryView">
+      <div id="diaryDateBar">
+        <div>
+          <div class="weekday" id="diaryWeekday">Sunday</div>
+          <div class="date" id="diaryDate">05 JUL 2026</div>
+        </div>
+        <div style="display:flex; gap:4px;">
+          <button class="icon-btn" id="btnDiaryPrev" style="color:#1A1A1A;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="icon-btn" id="btnDiaryToday" style="color:#1A1A1A; font-family:var(--font-mono); font-size:11px; width:auto; padding:0 8px;">today</button>
+          <button class="icon-btn" id="btnDiaryNext" style="color:#1A1A1A;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="diaryBody">
+        <textarea id="diaryText" placeholder="Write today's entry…" rows="6"></textarea>
+        <div id="diarySketchToggle">
+          <span>+ add a sketch</span>
+        </div>
+        <div id="diarySketchWrap">
+          <canvas id="diaryCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOOLBAR (shared, shown for both notebook pages and diary sketch) -->
+    <div id="toolbar">
+      <button class="tool active" data-tool="pen" id="toolPen" title="Pen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      </button>
+      <button class="tool" data-tool="highlighter" id="toolHi" title="Highlighter">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11 6 20l-2 1 1-2 9-9"/><path d="M9 11l6-6 5 5-6 6z"/></svg>
+      </button>
+      <button class="tool" data-tool="eraser" id="toolEraser" title="Eraser">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H8l-5-5a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-8 8"/><path d="M14 6l6 6"/></svg>
+      </button>
+      <div class="sep"></div>
+      <button class="tool" id="btnColorSwatch" title="Color" style="padding:0;">
+        <span id="currentColorDot" style="width:20px;height:20px;border-radius:50%;background:#1A1A1A;display:block;border:2px solid #ffffff40;"></span>
+      </button>
+      <button class="tool" id="btnClearPage" title="Clear page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+    </div>
+
+    <!-- Color/width popover -->
+    <div id="popover">
+      <div class="row">
+        <label>Color</label>
+        <span class="swatch" data-color="#1A1A1A" style="background:#1A1A1A"></span>
+        <span class="swatch" data-color="#C1272D" style="background:#C1272D"></span>
+        <span class="swatch" data-color="#1F4E8C" style="background:#1F4E8C"></span>
+        <span class="swatch" data-color="#2E7D4F" style="background:#2E7D4F"></span>
+        <span class="swatch" data-color="#B08D57" style="background:#B08D57"></span>
+        <span class="swatch" data-color="#5B5F6B" style="background:#5B5F6B"></span>
+      </div>
+      <div class="row">
+        <label>Stroke width</label>
+        <div id="widthWrap"><input type="range" id="widthSlider" min="1" max="14" value="3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="modalBackdrop"><div id="modal"></div></div>
+
+<script src="app.js"></script>
+</body>
+</html>
